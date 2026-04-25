@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smart Support FAQ Chatbot - LearnMate</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div class="app-container">
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="brand">
+          <div class="logo"></div>
+          <h2>LearnMate Support</h2>
+        </div>
+        <p>Smart Support FAQ Chatbot</p>
+      </div>
+
+      <div class="sidebar-content">
+        <h3>Browse Topics</h3>
+        <div class="category-list">
+          {% for category in categories %}
+          <button class="category-btn" data-category="{{ category }}">{{ category }}</button>
+          {% endfor %}
+        </div>
+
+        <div id="quickQuestions" class="quick-questions hidden">
+          <div class="quick-questions-header">
+            <button id="backToCategories" class="icon-btn" title="Back to Categories">Back</button>
+            <h4 id="quickQuestionsTitle">Questions</h4>
+          </div>
+          <div id="quickQuestionsList" class="quick-questions-list"></div>
+        </div>
+      </div>
+    </aside>
+
+    <main class="chat-panel">
+      <header class="chat-header">
+        <div class="chat-header-info">
+          <h2>Virtual Assistant</h2>
+          <span class="status"><span class="dot"></span> Online</span>
+        </div>
+        <button id="clearChatBtn" class="clear-btn">Clear Chat</button>
+      </header>
+
+      <div id="chatWindow" class="chat-window">
+        <div class="message bot">
+          <div class="avatar">LM</div>
+          <div class="message-content">
+            <div class="bubble">
+              Hi there. I can help with account access, courses, payments, certificates, refunds, live classes, assignments, and technical issues.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="chat-input-container">
+        <form id="chatForm" class="chat-form">
+          <input type="text" id="questionInput" placeholder="Type your question here..." autocomplete="off">
+          <button type="submit" id="sendBtn" class="send-btn" aria-label="Send question">
+            <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="22" y1="2" x2="11" y2="13"></line>
+              <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+            </svg>
+          </button>
+        </form>
+      </div>
+    </main>
+  </div>
+
+  <script id="faq-data" type="application/json">{{ faqs | tojson }}</script>
+  <script>
+    const faqs = JSON.parse(document.getElementById('faq-data').textContent);
+
+    const categoryBtns = document.querySelectorAll('.category-btn');
+    const quickQuestions = document.getElementById('quickQuestions');
+    const backToCategories = document.getElementById('backToCategories');
+    const quickQuestionsList = document.getElementById('quickQuestionsList');
+    const quickQuestionsTitle = document.getElementById('quickQuestionsTitle');
+
+    const chatForm = document.getElementById('chatForm');
+    const questionInput = document.getElementById('questionInput');
+    const chatWindow = document.getElementById('chatWindow');
+    const clearChatBtn = document.getElementById('clearChatBtn');
+    const sendBtn = document.getElementById('sendBtn');
+
+    function scrollToBottom() {
+      chatWindow.scrollTop = chatWindow.scrollHeight;
+    }
+
+    function createQuestionChip(question, className = 'question-chip') {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = className;
+      chip.textContent = question;
+      chip.addEventListener('click', () => askQuestion(question));
+      return chip;
+    }
+
+    categoryBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const category = btn.getAttribute('data-category');
+        const categoryFaqs = faqs.filter((faq) => faq.category === category);
+
+        quickQuestionsTitle.textContent = `${category} FAQs`;
+        quickQuestionsList.innerHTML = '';
+        categoryFaqs.forEach((faq) => {
+          quickQuestionsList.appendChild(createQuestionChip(faq.question));
+        });
+
+        quickQuestions.classList.remove('hidden');
+      });
+    });
+
+    backToCategories.addEventListener('click', () => {
+      quickQuestions.classList.add('hidden');
+    });
+
+    function addMessage(text, type, meta = null, suggestions = []) {
+      const msgDiv = document.createElement('div');
+      msgDiv.className = `message ${type}`;
+
+      const avatar = type === 'bot' ? 'LM' : 'U';
+      const avatarEl = document.createElement('div');
+      avatarEl.className = 'avatar';
+      avatarEl.textContent = avatar;
+
+      const contentEl = document.createElement('div');
+      contentEl.className = 'message-content';
+
+      const bubbleEl = document.createElement('div');
+      bubbleEl.className = 'bubble';
+      bubbleEl.textContent = text;
+      contentEl.appendChild(bubbleEl);
+
+      if (meta && (meta.category || meta.score !== undefined)) {
+        const metaEl = document.createElement('div');
+        metaEl.className = 'meta-info';
+
+        if (meta.category) {
+          const categoryEl = document.createElement('span');
+          categoryEl.className = 'meta-tag';
+          categoryEl.textContent = meta.category;
+          metaEl.appendChild(categoryEl);
+        }
+
+        if (meta.score !== undefined) {
+          const scoreEl = document.createElement('span');
+          scoreEl.textContent = `Confidence: ${(meta.score * 100).toFixed(0)}%`;
+          metaEl.appendChild(scoreEl);
+        }
+
+        contentEl.appendChild(metaEl);
+      }
+
+      if (suggestions && suggestions.length > 0) {
+        const suggestionsEl = document.createElement('div');
+        suggestionsEl.className = 'suggested-chips';
+        suggestions.forEach((question) => {
+          suggestionsEl.appendChild(createQuestionChip(question, 'suggested-chip'));
+        });
+        contentEl.appendChild(suggestionsEl);
+      }
+
+      msgDiv.appendChild(avatarEl);
+      msgDiv.appendChild(contentEl);
+      chatWindow.appendChild(msgDiv);
+      scrollToBottom();
+    }
+
+    function showLoading() {
+      const msgDiv = document.createElement('div');
+      msgDiv.className = 'message bot loading-message';
+      msgDiv.innerHTML = `
+        <div class="avatar">LM</div>
+        <div class="message-content">
+          <div class="bubble">
+            <div class="loading-dots">
+              <span></span><span></span><span></span>
+            </div>
+          </div>
+        </div>
+      `;
+      chatWindow.appendChild(msgDiv);
+      scrollToBottom();
+      return msgDiv;
+    }
+
+    async function askQuestion(questionText) {
+      const question = questionText.trim();
+      if (!question) return;
+
+      addMessage(question, 'user');
+      questionInput.value = '';
+      sendBtn.disabled = true;
+
+      const loadingEl = showLoading();
+
+      try {
+        const response = await fetch('/ask', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ question })
+        });
+
+        const data = await response.json();
+        loadingEl.remove();
+
+        if (!response.ok) {
+          addMessage(data.error || 'Something went wrong.', 'bot');
+        } else {
+          const meta = { category: data.category, score: data.score };
+          addMessage(data.answer, 'bot', meta, data.suggested_questions || []);
+        }
+      } catch (err) {
+        loadingEl.remove();
+        addMessage('Network error. Could not connect to the server.', 'bot');
+      } finally {
+        sendBtn.disabled = false;
+        questionInput.focus();
+      }
+    }
+
+    chatForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      askQuestion(questionInput.value);
+    });
+
+    clearChatBtn.addEventListener('click', () => {
+      chatWindow.innerHTML = `
+        <div class="message bot">
+          <div class="avatar">LM</div>
+          <div class="message-content">
+            <div class="bubble">
+              Hi there. I can help with account access, courses, payments, certificates, refunds, live classes, assignments, and technical issues.
+            </div>
+          </div>
+        </div>
+      `;
+    });
+  </script>
+</body>
+</html>
